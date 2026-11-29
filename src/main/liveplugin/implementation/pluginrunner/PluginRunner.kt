@@ -99,16 +99,16 @@ object PluginDependencies {
     }
 
     fun List<IdeaPluginDescriptor>.withTransitiveDependencies(): List<IdeaPluginDescriptor> {
-        val result = HashSet<IdeaPluginDescriptor>()
+        // Use LinkedHashSet so that the order of dependencies is deterministic.
+        val result = LinkedHashSet<IdeaPluginDescriptor>()
         val queue = LinkedList(this)
         while (queue.isNotEmpty()) {
             val descriptor = queue.remove()
-            if (descriptor !in result) {
-                result.add(descriptor)
-
+            val wasAdded = result.add(descriptor)
+            if (wasAdded) {
                 // Legacy `<depends>` elements
                 val legacyDependencies = descriptor.dependencies
-                    .mapNotNullTo(HashSet()) { if (it.isOptional) null else PluginManagerCore.getPlugin(it.pluginId) }
+                    .mapNotNull { if (it.isOptional) null else PluginManagerCore.getPlugin(it.pluginId) }
                     .filter { it.pluginId != PluginManagerCore.CORE_ID }
                     .distinctBy { it.pluginId }
 

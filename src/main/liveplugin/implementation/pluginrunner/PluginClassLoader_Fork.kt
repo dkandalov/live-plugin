@@ -179,9 +179,29 @@ class PluginClassLoader_Fork(
             throw ClassNotFoundException(name, e)
         }
 
+        @Suppress("TestOnlyProblems")
+        val parentClassLoaders = if (c == null) getAllParentsClassLoaders() else emptyArray()
+
         if (c == null) {
-            @Suppress("TestOnlyProblems")
-            for (classloader in getAllParentsClassLoaders()) {
+            // Prefer a class which has already been loaded (i.e. defined) by one of the parent classloaders.
+            // This is not in the original PluginClassLoader but it matters for live plugins because the same class
+            // can be on the classpath of several plugin classloaders, and defining it again below
+            // would create a class which is not compatible with the one already used by the IDE,
+            // see https://github.com/dkandalov/live-plugin/issues/225
+            for (classloader in parentClassLoaders) {
+                if (classloader is UrlClassLoader && classloader.hasLoadedClass(name)) {
+                    c = try {
+                        classloader.loadClass(name)
+                    } catch (_: ClassNotFoundException) {
+                        null
+                    }
+                    if (c != null) break
+                }
+            }
+        }
+
+        if (c == null) {
+            for (classloader in parentClassLoaders) {
                 if (classloader is PluginClassLoader_Fork) {
                     try {
                         val consistencyError = classloader.packagePrefix?.let {
@@ -197,6 +217,28 @@ class PluginClassLoader_Fork(
                         c = classloader.loadClassInsideSelf(name = name, fileName = fileName, packageNameHash = packageNameHash)
                     } catch (e: IOException) {
                         throw ClassNotFoundException(name, e)
+                    }
+                    if (c != null) {
+                        break
+                    }
+                } else if (classloader is PluginAwareClassLoader) {
+                    // This branch is not in the original PluginClassLoader because there the check above
+                    // (`classloader is PluginClassLoader`) matches all IDE plugin classloaders and can access
+                    // their private `packagePrefix` and `ResolveScopeManager` to filter out "alien" classes.
+                    // That's not possible here because `PluginClassLoader_Fork` is a different class,
+                    // and `UrlClassLoader.resolveScopeManager` is always null for `PluginClassLoader`,
+                    // i.e. the `UrlClassLoader` branch below would load classes from a plugin classloader
+                    // bypassing the filtering. In particular, a class can be defined by a classloader of a plugin module
+                    // which doesn't own the package (but has the containing jar on its classpath) resulting in
+                    // a duplicate class and LinkageError, see https://github.com/dkandalov/live-plugin/issues/225
+                    // Therefore, delegate to `tryLoadingClass` which applies the filtering internally.
+                    c = try {
+                        classloader.tryLoadingClass(name, forceLoadFromSubPluginClassloader)
+                    } catch (_: PluginException) {
+                        // Thrown if the class must not be requested from this classloader, so keep looking in other classloaders.
+                        null
+                    } catch (_: ClassNotFoundException) {
+                        null
                     }
                     if (c != null) {
                         break
