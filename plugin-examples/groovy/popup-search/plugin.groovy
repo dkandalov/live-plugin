@@ -1,7 +1,7 @@
 import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.progress.ProgressIndicator
-import groovy.json.JsonSlurper
+import com.google.gson.Gson
 
 import static liveplugin.PluginUtil.*
 
@@ -17,7 +17,7 @@ registerAction("GoogleSearchAction", "ctrl alt shift G") { AnActionEvent event -
 static List<String> googleSuggestionsFor(String text) {
 	text = URLEncoder.encode(text, "UTF-8")
 	def json = "http://suggestqueries.google.com/complete/search?client=firefox&q=$text".toURL().text
-	new JsonSlurper().parseText(json)[1].toList()
+	new Gson().fromJson(json, List)[1].toList()
 }
 
 if (!isIdeStartup) show("Loaded GoogleSearchAction<br/>Use ctrl+alt+shift+G to run it")
