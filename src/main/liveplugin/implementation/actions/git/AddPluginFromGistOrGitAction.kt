@@ -30,10 +30,9 @@ import java.io.IOException
 import java.net.URI
 
 class AddPluginFromGistOrGitAction : AnAction("Copy from Gist/Git", "Copy from Gist/Git", AllIcons.Vcs.Vendors.Github), DumbAware {
-    private val dialogTitle = "Copy Plugin From Gist/Git"
-
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
+        val dialogTitle = "Copy Plugin From Gist/Git"
         val url = project.showInputDialog(
             message = "Enter Gist/Git URL:",
             title = dialogTitle,

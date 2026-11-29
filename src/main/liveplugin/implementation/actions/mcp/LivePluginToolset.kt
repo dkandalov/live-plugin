@@ -287,11 +287,13 @@ class LivePluginToolset : McpToolset {
         return if (action != null) AnActionEvent.createEvent(action, dataContext, null, "", ActionUiKind.NONE, null)
         else AnActionEvent.createEvent(dataContext, null, "", ActionUiKind.NONE, null)
     }
-}
 
-private const val DEFAULT_LOG_TAIL_LINES = 200
-private const val MAX_LOG_TAIL_LINES = 2000
-private const val MAX_LOG_LINE_LENGTH = 2000
+    private companion object {
+        const val DEFAULT_LOG_TAIL_LINES = 200
+        const val MAX_LOG_TAIL_LINES = 2000
+        const val MAX_LOG_LINE_LENGTH = 2000
+    }
+}
 
 fun isValidDirectory(path: String): Boolean =
     path.isNotBlank() && LocalFileSystem.getInstance().findFileByPath(path)?.isDirectory == true
