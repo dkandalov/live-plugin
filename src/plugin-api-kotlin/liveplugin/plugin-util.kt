@@ -91,7 +91,7 @@ fun LivePluginScript.registerIntention(intention: IntentionAction): IntentionAct
 fun LivePluginScript.registerInspection(inspection: InspectionProfileEntry) {
     runOnEdtWithWriteLock {
         registerProjectOpenListener(pluginDisposable) { project ->
-            registerInspectionIn(project, pluginDisposable.registerParent(project), inspection)
+            registerInspectionIn(project, newDisposable().registerParent(pluginDisposable, project), inspection)
         }
     }
 }
