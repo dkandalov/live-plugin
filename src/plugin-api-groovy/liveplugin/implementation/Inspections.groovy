@@ -1,5 +1,6 @@
 package liveplugin.implementation
 
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.codeInspection.InspectionProfile
 import com.intellij.codeInspection.InspectionProfileEntry
 import com.intellij.codeInspection.InspectionWrapperUtil
@@ -39,6 +40,7 @@ class Inspections {
 			projectProfile.addTool(project, InspectionWrapperUtil.wrapTool(it), [:])
 		}
 		inspections.each { projectProfile.enableTool(it.shortName, project) }
+		restartCodeAnalyzer(project, "Registered inspection " + inspection.shortName)
 
 		if (disposable != null) {
 			Disposer.register(disposable, new Disposable() {
@@ -66,6 +68,11 @@ class Inspections {
 		inspectionsToDelete.each {
 			projectProfile.removeTool(InspectionWrapperUtil.wrapTool(it))
 		}
+		restartCodeAnalyzer(project, "Unregistered inspection " + inspectionName)
+	}
+
+	private static restartCodeAnalyzer(Project project, String reason) {
+		if (!project.isDisposed()) DaemonCodeAnalyzer.getInstance(project).restart(reason)
 	}
 
 	private static inspectionsProfileOf(Project project) {
