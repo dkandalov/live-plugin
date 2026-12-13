@@ -14,6 +14,7 @@ import com.intellij.util.lang.ClassPath
 import com.intellij.util.lang.UrlClassLoader
 import liveplugin.implementation.LivePlugin
 import liveplugin.implementation.common.*
+import liveplugin.implementation.common.IdeUtil.runOnEdt
 import liveplugin.implementation.pluginrunner.groovy.GroovyPluginRunner.Companion.mainGroovyPluginRunner
 import liveplugin.implementation.pluginrunner.kotlin.KotlinPluginRunner.Companion.mainKotlinPluginRunner
 import org.apache.oro.io.GlobFilenameFilter
@@ -31,7 +32,9 @@ interface PluginRunner {
 
     companion object {
         @JvmStatic fun runPlugins(livePlugins: Collection<LivePlugin>, event: AnActionEvent) {
-            livePlugins.forEach { it.runAsyncWith(pluginRunners, event) }
+            livePlugins.forEach { livePlugin ->
+                livePlugin.runAsyncWith(pluginRunners, event)
+            }
         }
 
         @JvmStatic fun runPluginsAndAwait(livePlugins: Collection<LivePlugin>, event: AnActionEvent): Map<String, PluginError> {
@@ -43,7 +46,7 @@ interface PluginRunner {
         }
 
         @JvmStatic fun unloadPlugins(livePlugins: Collection<LivePlugin>) {
-            livePlugins.forEach { Binding.lookup(it)?.dispose() }
+            livePlugins.forEach { it.unload() }
         }
 
         fun List<LivePlugin>.canBeHandledBy(pluginRunners: List<PluginRunner>): Boolean =
@@ -161,38 +164,42 @@ object PluginDependencies {
 
 private fun LivePlugin.runAsyncWith(pluginRunners: List<PluginRunner>, event: AnActionEvent) {
     val project = event.project
-    val binding = Binding.create(this, event)
     val pluginRunner = pluginRunners.find { path.find(it.scriptName) != null }
         ?: return displayError(id, SetupError(message = "Startup script was not found. Tried: ${pluginRunners.map { it.scriptName }}"), project)
 
     runInBackground(project, "Running live-plugin '$id'") {
-        pluginRunner.setup(this, project)
-            .flatMap { IdeUtil.runOnEdt { pluginRunner.run(it, binding) } }
-            .peekFailure { displayError(id, it, project) }
+        val plugin = pluginRunner.setup(this, project)
+            .onFailure { return@runInBackground displayError(id, it.reason, project) }
+
+        runOnEdt { pluginRunner.run(plugin, Binding.create(this, event)) }
+            .onFailure { return@runInBackground displayError(id, it.reason, project) }
     }
 }
 
 private fun LivePlugin.runSyncWith(pluginRunners: List<PluginRunner>, event: AnActionEvent): Result<Unit, PluginError> {
     val project = event.project
-    val binding = Binding.create(this, event)
     val pluginRunner = pluginRunners.find { path.find(it.scriptName) != null }
         ?: return SetupError(message = "Startup script was not found. Tried: ${pluginRunners.map { it.scriptName }}").asFailure()
 
-    return pluginRunner.setup(this, project)
-        .flatMap { IdeUtil.runOnEdt { pluginRunner.run(it, binding) } }
+    val plugin = pluginRunner.setup(this, project).onFailure { return it }
+    return runOnEdt {
+        pluginRunner.run(plugin, Binding.create(this, event))
+    }
 }
 
-private fun runInBackground(project: Project?, taskDescription: String, function: () -> Any) {
+private fun LivePlugin.unload() {
+    runOnEdt {
+        Binding.lookup(this)?.dispose()
+    }
+}
+
+private fun runInBackground(project: Project?, taskDescription: String, function: () -> Unit) {
     if (project == null) {
         // Can't use ProgressManager here because it will show with modal dialogs on IDE startup when there is no project
-        ApplicationManager.getApplication().executeOnPooledThread {
-            function()
-        }
+        ApplicationManager.getApplication().executeOnPooledThread { function() }
     } else {
-        ProgressManager.getInstance().run(object: Task.Backgroundable(project, taskDescription, false, ALWAYS_BACKGROUND) {
-            override fun run(indicator: ProgressIndicator) {
-                function()
-            }
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, taskDescription, false, ALWAYS_BACKGROUND) {
+            override fun run(indicator: ProgressIndicator) = function()
         })
     }
 }
@@ -200,7 +207,7 @@ private fun runInBackground(project: Project?, taskDescription: String, function
 fun displayError(pluginId: String, error: PluginError, project: Project?) {
     val (title, message) = when (error) {
         is SetupError   -> Pair("Loading error: $pluginId", error.message + if (error.throwable != null) "\n" + IdeUtil.unscrambleThrowable(error.throwable) else "")
-        is  RunningError -> Pair("Running error: $pluginId", IdeUtil.unscrambleThrowable(error.throwable))
+        is RunningError -> Pair("Running error: $pluginId", IdeUtil.unscrambleThrowable(error.throwable))
     }
     IdeUtil.displayError(title, message, project)
 }

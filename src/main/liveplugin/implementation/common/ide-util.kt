@@ -84,7 +84,7 @@ object IdeUtil {
 
     fun <T> runOnEdt(f: () -> T): T {
         val result = AtomicReference<T>()
-        ApplicationManager.getApplication().invokeAndWait({ result.set(f()) }, ModalityState.nonModal())
+        ApplicationManager.getApplication().invokeAndWait({ result.set(f()) }, ModalityState.any())
         return result.get()
     }
 
