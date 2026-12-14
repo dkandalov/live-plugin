@@ -26,7 +26,7 @@ import javax.swing.KeyStroke
  *
  * You can specify [keyStroke] for the action. For example, "ctrl shift H",
  * or for a shortcut with double keystroke "alt C, alt D" (hold alt, press C, release C, press D).
- * Modification keys are lowercase, e.g. ctrl, alt, shift, cmd. Letters are uppercase.
+ * Modification keys are lowercase, e.g. ctrl, alt, shift, cmd/meta. Letters are uppercase.
  * Other keys are uppercase based on the constant names in [java.awt.event.KeyEvent] without "VK_" prefix,
  * e.g. ENTER, ESCAPE, SPACE, LEFT, UP, F1, F12. For details, see [javax.swing.KeyStroke.getKeyStroke] javadoc.
  *
@@ -158,25 +158,29 @@ fun ActionGroup.createPopup(
 private fun defaultDataContext() =
     SimpleDataContext.builder().add(CONTEXT_COMPONENT, WindowManager.getInstance().findVisibleFrame()).build()
 
-private fun String.toKeyboardShortcut(): KeyboardShortcut? {
+internal fun String.toKeyboardShortcut(): KeyboardShortcut {
+    val keyMapping = mapOf(
+        "cmd" to "meta",
+        "." to "PERIOD",
+        "-" to "MINUS",
+        "=" to "EQUALS",
+        ";" to "SEMICOLON",
+        "/" to "SLASH",
+        "[" to "OPEN_BRACKET",
+        "\\" to "BACK_SLASH",
+        "]" to "CLOSE_BRACKET",
+        "`" to "BACK_QUOTE",
+        "'" to "QUOTE",
+    )
     val parts = split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        .map {
-            it.replace(".", "PERIOD")
-                .replace("-", "MINUS")
-                .replace("=", "EQUALS")
-                .replace(";", "SEMICOLON")
-                .replace("/", "SLASH")
-                .replace("[", "OPEN_BRACKET")
-                .replace("\\", "BACK_SLASH")
-                .replace("]", "CLOSE_BRACKET")
-                .replace("`", "BACK_QUOTE")
-                .replace("'", "QUOTE")
-        }
-    if (parts.isEmpty()) return null
+    if (parts.isEmpty()) error("Invalid keystroke '${this}'")
+    if (parts.size > 2) error("Invalid keystroke '${this}': expected at most two keystrokes separated by comma")
 
-    val firstKeystroke = KeyStroke.getKeyStroke(parts[0]) ?: error("Invalid keystroke '${this}'")
-    val secondKeystroke = if (parts.size > 1) KeyStroke.getKeyStroke(parts[1]) else null
-    return KeyboardShortcut(firstKeystroke, secondKeystroke)
+    val keyStrokes = parts.map { part ->
+        val keys = part.split(Regex("\\s+")).joinToString(" ") { keyMapping[it] ?: it }
+        KeyStroke.getKeyStroke(keys) ?: error("Invalid keystroke '${this}'")
+    }
+    return KeyboardShortcut(keyStrokes[0], keyStrokes.getOrNull(1))
 }
 
 @Suppress("unused")
