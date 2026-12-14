@@ -44,6 +44,13 @@ inline fun <reified T> Class<*>.getStaticField(name: String): T =
     return (field as Success).value
 }
 
+fun Any.setField(name: String, value: Any?) {
+    val field = javaClass.allSuperClasses().flatMap { it.declaredFields.toList() }.find { it.name == name }
+        ?: throw IllegalStateException("Can't find field '$name' (in class ${javaClass.canonicalName})")
+    field.isAccessible = true
+    field.set(this, value)
+}
+
 fun <T> Any.invoke(name: String, vararg args: Any): T {
     val allMethods = javaClass.allSuperClasses().flatMap { it.declaredMethods.toList() }
     val method = (allMethods.find { it.name == name }

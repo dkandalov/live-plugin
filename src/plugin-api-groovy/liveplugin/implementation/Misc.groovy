@@ -58,6 +58,20 @@ class Misc {
 		throw new IllegalStateException("Didn't find field '${fieldName}'${className} in object ${o}")
 	}
 
+	static setField(Object o, String fieldName, Object value) {
+		Class aClass = o.class
+		while (aClass != Object) {
+			def field = aClass.declaredFields.find { it.name == fieldName }
+			if (field != null) {
+				field.setAccessible(true)
+				field.set(o, value)
+				return
+			}
+			aClass = aClass.superclass
+		}
+		throw new IllegalStateException("Didn't find field '${fieldName}' in object ${o}")
+	}
+
 	@Nullable static <T> T catchingAll(Closure<T> closure) {
 		try {
 

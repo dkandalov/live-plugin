@@ -76,6 +76,9 @@ dependencies {
 	implementation "junit:junit:4.13.2"
 	testImplementation "org.junit.jupiter:junit-jupiter-api:5.12.2"
 	testImplementation "org.junit.platform:junit-platform-engine:1.12.2"
+	testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:5.12.2"
+	testRuntimeOnly "org.junit.vintage:junit-vintage-engine:5.12.2"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.12.2"
 }
 "Move kotlin compiler jars from plugin classpath into a separate folder so that there are no conflicts between kotlin and intellij classes"(ext.ideSandbox)
 "Add source files to compiler output so that LivePlugin source code is available for navigation at runtime"()
@@ -114,6 +117,10 @@ compileKotlin {
 
 jar {
 	duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+test {
+	useJUnitPlatform()
 }
 
 tasks {

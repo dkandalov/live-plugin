@@ -11,6 +11,8 @@ import org.jetbrains.annotations.NotNull
 import org.jetbrains.annotations.Nullable
 
 import static com.intellij.openapi.wm.StatusBarWidget.*
+import static liveplugin.implementation.Misc.accessField
+import static liveplugin.implementation.Misc.setField
 
 class Widgets {
 	static registerWidget(String widgetId, Disposable disposable,
@@ -24,13 +26,13 @@ class Widgets {
 				new StatusBarWidget() {
 					@Override String ID() { widgetId }
 					@Override WidgetPresentation getPresentation() { presentation }
-					@Override void install(StatusBar statusBar) {}
-					@Override void dispose() {}
 				}
 			}
-			@Override void disposeWidget(StatusBarWidget widget) {}
 		}
 		StatusBarWidgetFactory.EP_NAME.point.registerExtension(widgetFactory, loadingOrder, disposable)
+
+		def lazyExtension = StatusBarWidgetFactory.EP_NAME.filterableLazySequence().iterator().find { it.instance.is(widgetFactory) }
+		setField(accessField(lazyExtension, "adapter"), "orderId", widgetId)
 	}
 
 	static updateWidget(String widgetId) {

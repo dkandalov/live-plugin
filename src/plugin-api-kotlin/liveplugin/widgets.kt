@@ -23,12 +23,10 @@ fun registerWidget(
         override fun createWidget(project: Project) = object : StatusBarWidget {
             override fun ID() = widgetId
             override fun getPresentation() = presentation
-            override fun install(statusBar: StatusBar) {}
-            override fun dispose() {}
         }
-
-        override fun disposeWidget(widget: StatusBarWidget) {}
     }
-
     StatusBarWidgetFactory.EP_NAME.point.registerExtension(widgetFactory, loadingOrder, disposable)
+    StatusBarWidgetFactory.EP_NAME.filterableLazySequence()
+        .first { it.instance === widgetFactory }
+        .getField<Any>("adapter").setField("orderId", widgetId)
 }

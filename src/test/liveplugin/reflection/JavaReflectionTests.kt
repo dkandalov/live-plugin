@@ -2,7 +2,9 @@ package liveplugin.reflection
 
 import liveplugin.getField
 import liveplugin.getStaticField
+import liveplugin.setField
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertNull
 import org.junit.jupiter.api.assertThrows
 
 class JavaReflectionTests {
@@ -21,6 +23,31 @@ class JavaReflectionTests {
         }
         assertThrows<IllegalStateException>("Access property by wrong name") {
             any.getField("wrongName")
+        }
+    }
+
+    @Test fun `set field`() {
+        val javaClass = JavaClass()
+
+        javaClass.setField("i1", 10)
+        javaClass.setField("i2", 20)
+        javaClass.setField("i3", null)
+
+        assert(javaClass.getField<Int>("i1") == 10)
+        assert(javaClass.getField<Int>("i2") == 20)
+        assertNull(javaClass.getField<Int?>("i3"))
+    }
+
+
+    @Test fun `set field with wrong name or type`() {
+        assertThrows<IllegalStateException>("Set field by wrong name") {
+            JavaClass().setField("wrongName", 1)
+        }
+        assertThrows<IllegalArgumentException>("Set field to value of wrong type") {
+            JavaClass().setField("i3", "foo")
+        }
+        assertThrows<IllegalArgumentException>("Set primitive field to null") {
+            JavaClass().setField("i2", null)
         }
     }
 
