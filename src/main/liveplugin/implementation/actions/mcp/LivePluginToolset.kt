@@ -4,6 +4,7 @@
 package liveplugin.implementation.actions.mcp
 
 import com.intellij.diagnostic.MessagePool
+import com.intellij.ide.DataManager
 import com.intellij.idea.LoggerFactory
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
@@ -15,12 +16,14 @@ import com.intellij.notification.ActionCenter
 import com.intellij.openapi.actionSystem.*
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.WindowManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -234,6 +237,8 @@ class LivePluginToolset : McpToolset {
     @McpDescription("""
         |Runs an IDE action by its registered action id via ActionManager - the same mechanism used by menu items,
         |toolbar buttons, and keyboard shortcuts (e.g. 'SaveAll', 'Undo', 'Redo', 'ActivateProjectToolWindow').
+        |It runs in the context of the focused UI component (e.g. the one clicked with 'mouse_in_ide') or the selected editor,
+        |so for example 'Delete' action applies to what is selected there. The component is included in the result.
         |The action's own 'update' logic still applies: if it's disabled or not visible in the current context, it's not run.
         |Action groups (e.g. menus) are not supported and will fail.
         |Use 'find_ide_actions' to look up an action id by its display text.
@@ -245,21 +250,36 @@ class LivePluginToolset : McpToolset {
         val action = ActionManager.getInstance().getAction(action_id) ?: mcpFail("No action found with id '$action_id'")
         if (action is ActionGroup) mcpFail("Action '$action_id' is an action group (e.g. a menu) and can't be run directly.")
 
-        val event = syntheticActionEvent(action)
-        return withContext(Dispatchers.EDT) {
-            val updateResult = ActionUtil.updateAction(action, event)
-            if (updateResult is AnActionResult.Failed) {
-                mcpFail("Failed to update action '$action_id': ${updateResult.cause.message ?: updateResult.cause}")
-            }
-            if (!event.presentation.isEnabledAndVisible) {
-                return@withContext "Action '$action_id' is disabled or not visible in the current context, so it wasn't run."
-            }
+        val project = currentCoroutineContext().projectOrNull
+        val component = if (project == null || GraphicsEnvironment.isHeadless()) null else withIdeInput { it.actionContext(project) }
+        val projectOnlyEvent = syntheticActionEvent(action)
 
-            when (val result = ActionUtil.performAction(action, event)) {
-                is AnActionResult.Performed -> "Performed action '$action_id'"
-                is AnActionResult.Ignored -> "Action '$action_id' was ignored: ${result.reason}"
-                is AnActionResult.Failed -> mcpFail("Failed to perform action '$action_id': ${result.cause.message ?: result.cause}")
-            }
+        // Don't wait for the action forever because it can open a modal dialog.
+        val result = CompletableDeferred<Result<String>>()
+        val modality = if (component == null) ModalityState.nonModal() else ModalityState.stateForComponent(component)
+        ApplicationManager.getApplication().invokeLater({
+            result.complete(runCatching {
+                val event = if (component == null) projectOnlyEvent
+                else AnActionEvent.createEvent(action, DataManager.getInstance().getDataContext(component), null, ActionPlaces.UNKNOWN, ActionUiKind.NONE, null)
+                updateAndPerform(action, action_id, event) + if (component == null) "" else " Context: ${describe(component)}."
+            })
+        }, modality)
+        return withTimeoutOrNull(ACTION_TIMEOUT_MILLIS) { result.await() }?.getOrThrow()
+            ?: "Action '$action_id' is still running, maybe because it opened a dialog. Use 'take_ide_screenshot' to check."
+    }
+
+    private fun updateAndPerform(action: AnAction, actionId: String, event: AnActionEvent): String {
+        val updateResult = ActionUtil.updateAction(action, event)
+        if (updateResult is AnActionResult.Failed) {
+            mcpFail("Failed to update action '$actionId': ${updateResult.cause.message ?: updateResult.cause}")
+        }
+        if (!event.presentation.isEnabledAndVisible) {
+            return "Action '$actionId' is disabled or not visible in the current context, so it wasn't run."
+        }
+        return when (val result = ActionUtil.performAction(action, event)) {
+            is AnActionResult.Performed -> "Performed action '$actionId'."
+            is AnActionResult.Ignored -> "Action '$actionId' was ignored: ${result.reason}."
+            is AnActionResult.Failed -> mcpFail("Failed to perform action '$actionId': ${result.cause.message ?: result.cause}")
         }
     }
 
@@ -464,6 +484,7 @@ class LivePluginToolset : McpToolset {
         const val MAX_LOG_LINE_LENGTH = 2000
         const val UI_UPDATE_DELAY_MILLIS = 300L
         const val WAIT_FOR_TEXT_MILLIS = 10_000L
+        const val ACTION_TIMEOUT_MILLIS = 10_000L
     }
 }
 

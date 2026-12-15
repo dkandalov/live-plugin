@@ -7,16 +7,20 @@ import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.editor.impl.EditorComponentImpl
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.keymap.KeymapManager
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.popup.PopupDispatcher
 import java.awt.AWTEvent
 import java.awt.Component
 import java.awt.Container
+import java.awt.Dialog
 import java.awt.KeyboardFocusManager
 import java.awt.Point
 import java.awt.Toolkit
@@ -183,6 +187,18 @@ internal class IdeInput private constructor(private val frame: Window) {
         val window = SwingUtilities.getWindowAncestor(clicked) ?: clicked as? Window ?: mcpFail("Click the component to type into first.")
         failIfBlocked(window)
         return window.mostRecentFocusOwner?.takeIf { it.isShowing } ?: clicked
+    }
+
+    /**
+     * Component to run IDE actions in: the focused one or, if it has nothing to do with files, the selected editor.
+     * It uses the focus inside the IDE window, i.e. it works when the IDE is not the active application.
+     */
+    fun actionContext(project: Project): Component {
+        val window = modalDialog(frame) ?: frame
+        val focused = window.mostRecentFocusOwner?.takeIf { it.isShowing } ?: window
+        if (window is Dialog || DataManager.getInstance().getDataContext(focused).getData(CommonDataKeys.VIRTUAL_FILE) != null) return focused
+        val editor = FileEditorManager.getInstance(project).selectedEditor ?: return focused
+        return (editor.preferredFocusedComponent ?: editor.component).takeIf { it.isShowing } ?: focused
     }
 
     /** The code runs later because it can open a modal dialog, and the MCP tool shouldn't wait until the dialog is closed. */
