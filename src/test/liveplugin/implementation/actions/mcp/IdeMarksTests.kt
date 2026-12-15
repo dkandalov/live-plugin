@@ -19,9 +19,11 @@ import javax.swing.JTable
 class IdeMarksTests {
     private val area = Rectangle(100, 50, 200, 100)
 
-    @Test fun `map the screen to pixels of a scaled screenshot`() {
+    @Test fun `map pixels of a scaled screenshot to the screen and back`() {
         val mapping = ScreenshotMapping(area, scale = 2.0, marks = emptyList())
 
+        assertEquals(Point(100, 50), mapping.toScreen(0, 0))
+        assertEquals(Point(110, 70), mapping.toScreen(20, 40))
         assertEquals(Rectangle(20, 40, 60, 80), mapping.toImage(Rectangle(110, 70, 30, 40)))
     }
 

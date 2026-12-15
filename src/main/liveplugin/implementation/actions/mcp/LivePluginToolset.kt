@@ -34,7 +34,10 @@ import liveplugin.implementation.pluginrunner.RunningError
 import liveplugin.implementation.pluginrunner.SetupError
 import java.awt.GraphicsEnvironment
 import java.awt.Window
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
 import java.nio.file.Files
+import javax.swing.KeyStroke
 import kotlin.io.path.exists
 
 class LivePluginToolset : McpToolset {
@@ -293,14 +296,15 @@ class LivePluginToolset : McpToolset {
     @McpDescription("""
         |Takes a screenshot of the IDE window of the current project and saves it as a PNG file.
         |Returns the file path, and also the image itself if this IDE version supports images in MCP results.
-        |It waits until the UI stops changing (up to ~3 seconds) and works even if the IDE is behind other windows. Use it to check how the UI looks, e.g. after running a LivePlugin script.
+        |It waits until the UI stops changing (up to ~3 seconds) and works even if the IDE is behind other windows. Use it to check how the UI looks, e.g. after running a LivePlugin script,
+        |or to find where to click with 'mouse_in_ide'.
     """)
     suspend fun take_ide_screenshot(
         @McpDescription("What to capture: 'frame' for the whole IDE window with its popups, dialogs and separate windows of the project (default), 'editor' for the selected editor, or id of a visible tool window, e.g. 'Project'.")
         target: String = "frame",
         @McpDescription("Image scale (default: 1.0, min: 0.25, max: 3.0). Use 2.0 to see small details.")
         scale: Double = 1.0,
-        @McpDescription("Draw numbered boxes around clickable elements and list them as text (default: false).")
+        @McpDescription("Draw numbered boxes around clickable elements and list them as text (default: false). Use the numbers as 'mark' in 'mouse_in_ide'.")
         marks: Boolean = false,
         @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive), e.g. because it's loaded in background. Finds the same text as 'read_ide_ui'.")
         wait_for_text: String = "",
@@ -317,7 +321,9 @@ class LivePluginToolset : McpToolset {
         val (image, uiMarks) = onEdtWithFrame { frame ->
             val screenshot = takeIdeScreenshot(project, target, normalizedScale)
             val uiMarks = if (marks) findMarks(notBlockedWindows(frame)).filter { screenshot.area.contains(it.center) } else emptyList()
-            drawMarks(screenshot.image, ScreenshotMapping(screenshot.area, normalizedScale, uiMarks))
+            val mapping = ScreenshotMapping(screenshot.area, normalizedScale, uiMarks)
+            IdeInput.of(frame).mapping = mapping
+            drawMarks(screenshot.image, mapping)
             Pair(screenshot.image, uiMarks)
         }
         val description = uiMarks.withIndex().joinToString("") { (i, mark) -> "\n${i + 1}: $mark" }
@@ -358,7 +364,82 @@ class LivePluginToolset : McpToolset {
         return note + text.ifEmpty { "No text in '$target'. Use 'take_ide_screenshot' to see it." }
     }
 
-    /** Uses any modality, so that it's possible to take a screenshot of a modal dialog. */
+    @McpTool
+    @McpDescription("""
+        |Clicks, hovers or scrolls in the IDE window at the position from the last screenshot taken with 'take_ide_screenshot'.
+        |Specify either 'mark' (number of an element, more reliable) or 'x' and 'y' (pixels of the screenshot image).
+        |The mark of a table row is in the middle of the row, use 'x' and 'y' for a particular column.
+        |It doesn't move the real mouse cursor and works even if the IDE is behind other windows.
+        |Returns the element at the position. Take a new screenshot to see the result.
+        |Prefer 'run_ide_action' if there is an action which does the same as the click.
+    """)
+    suspend fun mouse_in_ide(
+        @McpDescription("What to do: 'click', 'right_click', 'hover' (e.g. to see a tooltip) or 'scroll'.")
+        action: String,
+        @McpDescription("Number of the element in the last screenshot taken with 'marks = true'.")
+        mark: Int = 0,
+        @McpDescription("X coordinate in pixels of the last screenshot.")
+        x: Int = -1,
+        @McpDescription("Y coordinate in pixels of the last screenshot.")
+        y: Int = -1,
+        @McpDescription("Only for clicks: number of clicks, e.g. 2 for double-click, 3 to select all text in a text field (default: 1, max: 3).")
+        count: Int = 1,
+        @McpDescription("Only for 'scroll', required: number of lines (or rows in trees, lists and tables) to scroll down, or up if it's negative.")
+        lines: Int = 0,
+    ): String {
+        if (action == "scroll" && lines == 0) mcpFail("Specify non-zero 'lines' to scroll.")
+        val clicks = count.coerceIn(1, 3)
+        val result = withIdeInput {
+            val point = it.pointOf(x, y, mark)
+            when (action) {
+                "click"       -> "Clicked ${it.click(point, MouseEvent.BUTTON1, clicks)}"
+                "right_click" -> "Right-clicked ${it.click(point, MouseEvent.BUTTON3, clicks)}"
+                "hover"       -> "Moved the mouse over ${it.hover(point)}"
+                "scroll"      -> "Scrolled ${it.scroll(point, lines)}"
+                else          -> mcpFail("Unknown action '$action'. Use 'click', 'right_click', 'hover' or 'scroll'.")
+            }
+        }
+        delay(UI_UPDATE_DELAY_MILLIS)
+        return result
+    }
+
+    @McpTool
+    @McpDescription("""
+        |Types text and/or presses a key in the IDE component that was clicked with 'mouse_in_ide' (or got the focus after that).
+        |Specify 'text', 'key' or both. If there are both, the text is typed first, e.g. to fill in a field and press enter.
+        |Use separate calls if typing can open a popup (e.g. code completion), because the popup can get the key.
+        |The text is inserted at the caret. To replace text in a text field, click it with 'count = 3' first.
+        |In editors it works like typing on a keyboard, i.e. the IDE can add indentation, closing brackets and quotes.
+        |If there is an open popup with a list (e.g. intentions), it gets the key first. The result says what got the key.
+    """)
+    suspend fun keyboard_in_ide(
+        @McpDescription("Text to type. Line breaks are typed as the enter key.")
+        text: String = "",
+        @McpDescription("Key with optional modifiers in the format of Java KeyStroke, e.g. 'ENTER', 'ESCAPE', 'TAB', 'BACK_SPACE', 'DOWN', 'shift TAB', 'ctrl SPACE', 'meta A'.")
+        key: String = "",
+    ): String {
+        if (text.isEmpty() && key.isEmpty()) mcpFail("Specify 'text', 'key' or both.")
+        // Check the key before typing, so that the text is not typed if the key is wrong.
+        val keyStroke = if (key.isEmpty()) null
+            else KeyStroke.getKeyStroke(key)?.takeIf { it.keyCode != KeyEvent.VK_UNDEFINED } ?: mcpFail("Unknown key '$key'.")
+
+        val results = mutableListOf<String>()
+        if (text.isNotEmpty()) {
+            val target = withIdeInput { it.type(text) }
+            delay(UI_UPDATE_DELAY_MILLIS)
+            results += "Typed ${text.length} character(s) into $target"
+        }
+        if (keyStroke != null) {
+            val receiver = withIdeInput { it.press(keyStroke) }
+            delay(UI_UPDATE_DELAY_MILLIS)
+            results += "Pressed '$key' in ${withIdeInput { receiver() }}"
+        }
+        return results.joinToString("\n")
+    }
+
+    private suspend fun <T> withIdeInput(f: (IdeInput) -> T): T = onEdtWithFrame { frame -> f(IdeInput.of(frame)) }
+
+    /** Uses any modality, so that it's possible to take a screenshot of a modal dialog and click in it. */
     private suspend fun <T> onEdtWithFrame(f: (Window) -> T): T {
         if (GraphicsEnvironment.isHeadless()) mcpFail("There is no UI because the IDE is running in headless mode.")
         val project = currentCoroutineContext().projectOrNull ?: mcpFail("No open project.")
@@ -381,6 +462,7 @@ class LivePluginToolset : McpToolset {
         const val DEFAULT_LOG_TAIL_LINES = 200
         const val MAX_LOG_TAIL_LINES = 2000
         const val MAX_LOG_LINE_LENGTH = 2000
+        const val UI_UPDATE_DELAY_MILLIS = 300L
         const val WAIT_FOR_TEXT_MILLIS = 10_000L
     }
 }

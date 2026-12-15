@@ -34,8 +34,10 @@ internal class UiMark(val role: String, val name: String, val state: String, val
     override fun toString() = "$role '$name'" + if (state.isEmpty()) "" else " [$state]"
 }
 
-/** Maps points on the screen to pixels of a screenshot. */
+/** Maps pixels and mark numbers of a screenshot to points on the screen. */
 internal class ScreenshotMapping(private val area: Rectangle, private val scale: Double, val marks: List<UiMark>) {
+    fun toScreen(x: Int, y: Int) = Point(area.x + (x / scale).toInt(), area.y + (y / scale).toInt())
+
     fun toImage(r: Rectangle) = Rectangle(
         ((r.x - area.x) * scale).toInt(), ((r.y - area.y) * scale).toInt(), (r.width * scale).toInt(), (r.height * scale).toInt()
     )
@@ -43,10 +45,10 @@ internal class ScreenshotMapping(private val area: Rectangle, private val scale:
 
 /** Windows which can be used at the moment, i.e. only the modal dialog and its popups if there is one. */
 @RequiresEdt
-internal fun notBlockedWindows(frame: Window): List<Window> {
-    val windows = projectWindows(frame)
-    return windows.filterIsInstance<Dialog>().lastOrNull { it.isModal }?.withOwnedWindows() ?: windows
-}
+internal fun notBlockedWindows(frame: Window): List<Window> = modalDialog(frame)?.withOwnedWindows() ?: projectWindows(frame)
+
+@RequiresEdt
+internal fun modalDialog(frame: Window): Dialog? = projectWindows(frame).filterIsInstance<Dialog>().lastOrNull { it.isModal }
 
 internal val clickableRoles = setOf(
     AccessibleRole.PUSH_BUTTON, AccessibleRole.TOGGLE_BUTTON, AccessibleRole.CHECK_BOX, AccessibleRole.RADIO_BUTTON,
@@ -81,7 +83,7 @@ private fun componentsIn(component: Component): Sequence<Component> = sequence {
     if (component is Container && component !is JComboBox<*>) component.components.forEach { yieldAll(componentsIn(it)) }
 }
 
-private fun marksOf(component: Component): List<UiMark> {
+internal fun marksOf(component: Component): List<UiMark> {
     if (component !is JComponent) return emptyList()
 
     fun mark(role: String, name: String, state: String, bounds: Rectangle?): UiMark? {
@@ -125,7 +127,7 @@ internal fun visibleRowsOf(table: JTable): IntRange {
     return if (first == -1) IntRange.EMPTY else first..(if (last == -1) table.rowCount - 1 else last)
 }
 
-private fun deepestComponent(window: Window, screenPoint: Point): Component {
+internal fun deepestComponent(window: Window, screenPoint: Point): Component {
     val p = Point(screenPoint).also { SwingUtilities.convertPointFromScreen(it, window) }
     return deepestComponentAt(window, p) ?: window
 }

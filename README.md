@@ -89,7 +89,7 @@ Take a look at settings in the `Live Plugins` tool window:
   Kotlin plugins with a single `plugin.kts` should have auto-completion and code navigation without it.
   Multiple Kotlin files are not highlighted at the moment (see [this YouTrack issue](https://github.com/dkandalov/live-plugin/issues/105)) but should compile and run.
 - `Expose LivePlugin Tools via MCP` — turn on MCP tools for AI agents (disabled by default; requires restart). See `IDE Settings -> Tools -> MCP Server -> Exposed Tools`.
-  The tools include `list_live_plugins`, `run_live_plugin`, `read_ide_log`, `take_ide_screenshot`, `read_ide_ui`, etc. 
+  The tools include `list_live_plugins`, `run_live_plugin`, `read_ide_log`, `take_ide_screenshot`, `read_ide_ui`, `mouse_in_ide`, `keyboard_in_ide`, etc. 
   See [LivePluginToolset](https://github.com/dkandalov/live-plugin/blob/master/src/main/liveplugin/implementation/actions/mcp/LivePluginToolset.kt) for details.
 - `IntelliJ Source Code Path for MCP…` — path to directory with [intellij-community](https://github.com/JetBrains/intellij-community) source code
   (exposed via `get_intellij_source_code_path` MCP tool), so that agents instead of "remembering" could look up the actual API.
