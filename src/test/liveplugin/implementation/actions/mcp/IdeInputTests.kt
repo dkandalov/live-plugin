@@ -3,17 +3,25 @@ package liveplugin.implementation.actions.mcp
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.Component
+import java.awt.Container
 import java.awt.Dimension
+import java.awt.FocusTraversalPolicy
 import java.awt.KeyboardFocusManager
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
+import javax.swing.JButton
 import javax.swing.JComponent
+import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JScrollPane
+import javax.swing.JTextArea
 import javax.swing.JTextField
+import javax.swing.KeyStroke
 
 class IdeInputTests {
     @Test fun `describe popup with a list`() {
@@ -77,6 +85,43 @@ class IdeInputTests {
         }
         withEnabledEnterAction(field) { pressEnter(field) }
         assertEquals(listOf("key"), events)
+    }
+
+    @Test fun `click moves focus only to components which accept it`() {
+        val field = JTextField()
+        assertEquals(field, componentFocusedByClick(field))
+        assertEquals(field, componentFocusedByClick(JLabel("icon").also { field.add(it) }))
+
+        assertNull(componentFocusedByClick(JPanel()))
+        assertNull(componentFocusedByClick(JLabel("label").also { JPanel().add(it) }))
+        assertNull(componentFocusedByClick(JTextField().also { it.isEnabled = false }))
+        assertNull(componentFocusedByClick(JButton().also { it.isFocusable = false }))
+        assertNull(componentFocusedByClick(JButton().also { it.isRequestFocusEnabled = false }))
+    }
+
+    @Test fun `tab key moves focus to the next component`() {
+        val (first, second) = listOf(JTextField(), JTextField())
+        val textArea = JTextArea()
+        val panel = JPanel().also {
+            it.isFocusCycleRoot = true
+            it.focusTraversalPolicy = object : FocusTraversalPolicy() {
+                override fun getComponentAfter(root: Container, component: Component) = second
+                override fun getComponentBefore(root: Container, component: Component) = first
+                override fun getFirstComponent(root: Container) = first
+                override fun getLastComponent(root: Container) = second
+                override fun getDefaultComponent(root: Container) = first
+            }
+            it.add(first)
+            it.add(second)
+            it.add(textArea)
+        }
+        assertEquals(panel, first.focusCycleRootAncestor)
+        assertEquals(second, nextFocusedComponent(first, KeyStroke.getKeyStroke("TAB")))
+        assertEquals(first, nextFocusedComponent(second, KeyStroke.getKeyStroke("shift TAB")))
+
+        assertNull(nextFocusedComponent(first, KeyStroke.getKeyStroke("ENTER")))
+        assertNull(nextFocusedComponent(textArea, KeyStroke.getKeyStroke("TAB"))) // Inserts the tab character.
+        assertNull(nextFocusedComponent(JTextField(), KeyStroke.getKeyStroke("TAB")))
     }
 
     private fun pressEnter(component: JComponent) =

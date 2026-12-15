@@ -32,6 +32,9 @@ import java.awt.event.MouseEvent
 import java.awt.event.MouseWheelEvent
 import java.lang.ref.WeakReference
 import javax.swing.AbstractAction
+import javax.swing.AbstractButton
+import javax.swing.JComboBox
+import javax.swing.JComponent
 import javax.swing.JList
 import javax.swing.JScrollPane
 import javax.swing.JTable
@@ -39,6 +42,7 @@ import javax.swing.JTextField
 import javax.swing.JTree
 import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
+import javax.swing.text.JTextComponent
 
 /**
  * Clicks and types in the IDE window [frame] (and its popups and dialogs), using positions from the last screenshot.
@@ -49,6 +53,7 @@ import javax.swing.SwingUtilities
 internal class IdeInput private constructor(private val frame: Window) {
     var mapping: ScreenshotMapping? = null
     private var lastClicked = WeakReference<Component>(null)
+    private var expectedFocus: ExpectedFocus? = null
 
     fun pointOf(x: Int, y: Int, mark: Int): Point {
         val mapping = mapping ?: mcpFail("Take a screenshot with 'take_ide_screenshot' first.")
@@ -71,6 +76,8 @@ internal class IdeInput private constructor(private val frame: Window) {
         val target = deepestComponent(window, point)
         val description = describe(target, point)
         lastClicked = WeakReference(target)
+        if (window.isFocused) expectedFocus = null
+        else componentFocusedByClick(target)?.let { expectFocus(window, it) }
 
         val p = Point(point).also { SwingUtilities.convertPointFromScreen(it, window) }
         fun post(id: Int, modifiers: Int, clickCount: Int, popupTrigger: Boolean, button: Int) =
@@ -169,6 +176,11 @@ internal class IdeInput private constructor(private val frame: Window) {
                 return
             }
         }
+        val window = SwingUtilities.getWindowAncestor(target)
+        if (window != null && !window.isFocused) {
+            val next = nextFocusedComponent(target, keyStroke)
+            if (next != null) return expectFocus(window, next)
+        }
         withEnabledEnterAction(target) {
             listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED).forEach { send(target, keyEvent(target, it, keyStroke)) }
         }
@@ -186,7 +198,19 @@ internal class IdeInput private constructor(private val frame: Window) {
         val clicked = lastClicked.get()?.takeIf { it.isShowing } ?: mcpFail("Click the component to type into first.")
         val window = SwingUtilities.getWindowAncestor(clicked) ?: clicked as? Window ?: mcpFail("Click the component to type into first.")
         failIfBlocked(window)
-        return window.mostRecentFocusOwner?.takeIf { it.isShowing } ?: clicked
+        return focusedIn(window) ?: clicked
+    }
+
+    private fun expectFocus(window: Window, component: Component) {
+        expectedFocus = ExpectedFocus(WeakReference(component), WeakReference(window.mostRecentFocusOwner))
+    }
+
+    /** Uses [expectedFocus] until the actual focus changes, e.g. because the IDE moved it to another component. */
+    private fun focusedIn(window: Window): Component? {
+        val actual = window.mostRecentFocusOwner
+        val expected = expectedFocus?.takeIf { it.actualFocus.get() === actual }?.component?.get()
+            ?.takeIf { it.isShowing && SwingUtilities.getWindowAncestor(it) === window }
+        return expected ?: actual?.takeIf { it.isShowing }
     }
 
     /**
@@ -195,7 +219,7 @@ internal class IdeInput private constructor(private val frame: Window) {
      */
     fun actionContext(project: Project): Component {
         val window = modalDialog(frame) ?: frame
-        val focused = window.mostRecentFocusOwner?.takeIf { it.isShowing } ?: window
+        val focused = focusedIn(window) ?: window
         if (window is Dialog || DataManager.getInstance().getDataContext(focused).getData(CommonDataKeys.VIRTUAL_FILE) != null) return focused
         val editor = FileEditorManager.getInstance(project).selectedEditor ?: return focused
         return (editor.preferredFocusedComponent ?: editor.component).takeIf { it.isShowing } ?: focused
@@ -224,6 +248,31 @@ internal class IdeInput private constructor(private val frame: Window) {
 
         /** Keeps the state only for the last used [frame]. */
         fun of(frame: Window): IdeInput = current?.takeIf { it.frame === frame } ?: IdeInput(frame).also { current = it }
+    }
+}
+
+/**
+ * The [component] that would have the focus if its window was active.
+ * It's necessary because Java can ignore focus requests (e.g. in dialogs) when the IDE is not the active application.
+ * [actualFocus] is the most recent focus owner of the window at that moment.
+ */
+private class ExpectedFocus(val component: WeakReference<Component>, val actualFocus: WeakReference<Component>)
+
+/** Returns null if clicking the [component] doesn't move the focus, e.g. because it's a label or a toolbar button. */
+internal fun componentFocusedByClick(component: Component): Component? =
+    generateSequence(component) { it.parent }.filterIsInstance<JComponent>()
+        .find { it is JTextComponent || it is AbstractButton || it is JComboBox<*> || it is JTree || it is JList<*> || it is JTable }
+        ?.takeIf { it.isFocusable && it.isEnabled && it.isRequestFocusEnabled }
+
+/** Returns null if the [keyStroke] doesn't move the focus from the [component]. */
+internal fun nextFocusedComponent(component: Component, keyStroke: KeyStroke): Component? {
+    if (!component.focusTraversalKeysEnabled) return null
+    val root = component.focusCycleRootAncestor ?: return null
+    val policy = root.focusTraversalPolicy ?: return null
+    return when (keyStroke) {
+        in component.getFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS)  -> policy.getComponentAfter(root, component)
+        in component.getFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS) -> policy.getComponentBefore(root, component)
+        else                                                                             -> null
     }
 }
 
