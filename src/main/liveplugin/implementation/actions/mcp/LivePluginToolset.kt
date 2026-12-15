@@ -1,9 +1,11 @@
+// AI content: slop
 @file:Suppress("FunctionName", "unused", "LocalVariableName")
 
 package liveplugin.implementation.actions.mcp
 
 import com.intellij.diagnostic.MessagePool
 import com.intellij.idea.LoggerFactory
+import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
@@ -14,16 +16,24 @@ import com.intellij.openapi.actionSystem.*
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.asContextElement
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.wm.WindowManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import liveplugin.implementation.LivePlugin
 import liveplugin.implementation.Settings
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.runPluginsAndAwait
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.unloadPlugins
 import liveplugin.implementation.pluginrunner.RunningError
 import liveplugin.implementation.pluginrunner.SetupError
+import java.awt.GraphicsEnvironment
+import java.awt.Window
 import java.nio.file.Files
 import kotlin.io.path.exists
 
@@ -279,6 +289,85 @@ class LivePluginToolset : McpToolset {
         else matches.joinToString("\n") { (id, text) -> "$id: '$text'" }
     }
 
+    @McpTool
+    @McpDescription("""
+        |Takes a screenshot of the IDE window of the current project and saves it as a PNG file.
+        |Returns the file path, and also the image itself if this IDE version supports images in MCP results.
+        |It waits until the UI stops changing (up to ~3 seconds) and works even if the IDE is behind other windows. Use it to check how the UI looks, e.g. after running a LivePlugin script.
+    """)
+    suspend fun take_ide_screenshot(
+        @McpDescription("What to capture: 'frame' for the whole IDE window with its popups, dialogs and separate windows of the project (default), 'editor' for the selected editor, or id of a visible tool window, e.g. 'Project'.")
+        target: String = "frame",
+        @McpDescription("Image scale (default: 1.0, min: 0.25, max: 3.0). Use 2.0 to see small details.")
+        scale: Double = 1.0,
+        @McpDescription("Draw numbered boxes around clickable elements and list them as text (default: false).")
+        marks: Boolean = false,
+        @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive), e.g. because it's loaded in background. Finds the same text as 'read_ide_ui'.")
+        wait_for_text: String = "",
+    ): McpToolCallResult {
+        val project = currentCoroutineContext().projectOrNull ?: mcpFail("No open project to take a screenshot of.")
+        val normalizedScale = scale.coerceIn(0.25, 3.0)
+        val notes = StringBuilder()
+        if (wait_for_text.isNotEmpty() && !waitForText(project, target, wait_for_text)) {
+            notes.append("\nText '$wait_for_text' didn't appear in 10 seconds.")
+        }
+        if (!waitUntilStable { onEdtWithFrame { takeIdeScreenshot(project, target, scale = 1.0).image } }) {
+            notes.append("\nThe UI was still changing when the screenshot was taken.")
+        }
+        val (image, uiMarks) = onEdtWithFrame { frame ->
+            val screenshot = takeIdeScreenshot(project, target, normalizedScale)
+            val uiMarks = if (marks) findMarks(notBlockedWindows(frame)).filter { screenshot.area.contains(it.center) } else emptyList()
+            drawMarks(screenshot.image, ScreenshotMapping(screenshot.area, normalizedScale, uiMarks))
+            Pair(screenshot.image, uiMarks)
+        }
+        val description = uiMarks.withIndex().joinToString("") { (i, mark) -> "\n${i + 1}: $mark" }
+        return withContext(Dispatchers.IO) { screenshotResult(image, "$notes$description") }
+    }
+
+    private suspend fun waitForText(project: Project, target: String, text: String): Boolean =
+        withTimeoutOrNull(WAIT_FOR_TEXT_MILLIS) {
+            while (onEdtWithFrame { findIdeComponents(project, target).none { c -> uiTextOf(c).any { it.contains(text, ignoreCase = true) } } }) {
+                delay(200)
+            }
+            true
+        } ?: false
+
+    @McpTool
+    @McpDescription("""
+        |Reads UI of the current project window as text: trees, lists, tables, labels, buttons, text fields and consoles.
+        |Unlike 'take_ide_screenshot', it includes everything that is scrolled out of view, e.g. rows of 'Project' tool window.
+        |Doesn't include children of collapsed tree nodes, content of files open in editors and custom-painted components.
+    """)
+    suspend fun read_ide_ui(
+        @McpDescription("What to read: 'frame' for the whole IDE window with its popups, dialogs and separate windows of the project (default), 'editor' for the selected editor, or id of a visible tool window, e.g. 'Project'.")
+        target: String = "frame",
+        @McpDescription("Maximum number of rows in each tree, list, table and console (default: 100).")
+        max_rows: Int = 100,
+        @McpDescription("Maximum number of characters to return (default: 20000).")
+        max_chars: Int = 20_000,
+        @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive), e.g. because a window is still opening. It's also found in rows beyond 'max_rows'.")
+        wait_for_text: String = "",
+    ): String {
+        val project = currentCoroutineContext().projectOrNull ?: mcpFail("No open project to read UI of.")
+        val note = if (wait_for_text.isEmpty() || waitForText(project, target, wait_for_text)) "" else "Text '$wait_for_text' didn't appear in 10 seconds.\n"
+        val text = onEdtWithFrame {
+            findIdeComponents(project, target).asSequence()
+                .flatMap { uiTextOf(it, max_rows.coerceAtLeast(1)) }
+                .joinWithLimit(max_chars.coerceAtLeast(1))
+        }
+        return note + text.ifEmpty { "No text in '$target'. Use 'take_ide_screenshot' to see it." }
+    }
+
+    /** Uses any modality, so that it's possible to take a screenshot of a modal dialog. */
+    private suspend fun <T> onEdtWithFrame(f: (Window) -> T): T {
+        if (GraphicsEnvironment.isHeadless()) mcpFail("There is no UI because the IDE is running in headless mode.")
+        val project = currentCoroutineContext().projectOrNull ?: mcpFail("No open project.")
+        return withContext(Dispatchers.EDT + ModalityState.any().asContextElement()) {
+            val frame = WindowManager.getInstance().getFrame(project) ?: mcpFail("No IDE frame for project '${project.name}'.")
+            f(frame)
+        }
+    }
+
     private suspend fun syntheticActionEvent(action: AnAction? = null): AnActionEvent {
         val project = currentCoroutineContext().projectOrNull
         val dataContext = SimpleDataContext.builder().apply {
@@ -292,6 +381,7 @@ class LivePluginToolset : McpToolset {
         const val DEFAULT_LOG_TAIL_LINES = 200
         const val MAX_LOG_TAIL_LINES = 2000
         const val MAX_LOG_LINE_LENGTH = 2000
+        const val WAIT_FOR_TEXT_MILLIS = 10_000L
     }
 }
 
