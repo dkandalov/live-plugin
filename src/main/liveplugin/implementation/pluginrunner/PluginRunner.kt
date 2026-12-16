@@ -113,7 +113,6 @@ object PluginDependencies {
                 val legacyDependencies = descriptor.dependencies
                     .mapNotNull { if (it.isOptional) null else PluginManagerCore.getPlugin(it.pluginId) }
                     .filter { it.pluginId != PluginManagerCore.CORE_ID }
-                    .distinctBy { it.pluginId }
 
                 // Modern `<dependencies>` elements and content modules
                 val moduleDependencies = (descriptor as? IdeaPluginDescriptorImpl)?.moduleDependencies

@@ -125,7 +125,7 @@ private class KotlinPluginCompiler {
         val compilerClasspath: List<File> =
             ideLibFiles() +
             livePluginLibAndSrcFiles() +
-            pluginDescriptorsOfDependencies.flatMap { descriptor -> descriptor.toLibFiles() } +
+            pluginDescriptorsOfDependencies.toLibFiles() +
             // Put Kotlin compiler libs after plugin dependencies because if there is a Kotlin plugin in plugin dependencies,
             // it somehow picks up wrong PSI classes from kotlin-compiler-embeddable.jar.
             // E.g. "type mismatch: inferred type is KtVisitor<Void, Void> but PsiElementVisitor was expected".
@@ -194,7 +194,7 @@ fun dependenciesOnOtherPluginsForHighlighting(scriptText: List<String>): List<Fi
     findPluginDescriptorsOfDependencies(scriptText, kotlinDependsOnPluginKeyword)
         .filterIsInstance<Success<IdeaPluginDescriptor>>() // Ignore unresolved dependencies because they will be checked before running plugin anyway.
         .map { it.value }.withTransitiveDependencies()
-        .flatMap { it.toLibFiles() }
+        .toLibFiles()
 
 fun findClasspathAdditionsForHighlightingAndScriptTemplate(scriptText: List<String>, scriptFolderPath: String): List<File> =
     findClasspathAdditions(scriptText, kotlinAddToClasspathKeyword, systemEnvironment() + Pair("PLUGIN_PATH", scriptFolderPath))
@@ -207,8 +207,10 @@ fun livePluginLibAndSrcFiles() =
 private fun livePluginKotlinCompilerLibFiles() =
     (livePluginPath + "kotlin-compiler").listFiles().map { it.toFile() }
 
-private fun IdeaPluginDescriptor.toLibFiles() =
-    (pluginPath.absolutePathString().toFilePath() + "lib").allLibFiles()
+private fun List<IdeaPluginDescriptor>.toLibFiles(): List<File> =
+    // Distinct to avoid duplicate jars passed to compiler.
+    map { it.pluginPath }.distinct()
+        .flatMap { (it.absolutePathString().toFilePath() + "lib").allLibFiles() }
 
 private fun FilePath.allLibFiles() =
     allFiles()
