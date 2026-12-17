@@ -10,6 +10,7 @@ import com.intellij.openapi.wm.ToolWindowAnchor
 import com.intellij.openapi.wm.ToolWindowAnchor.RIGHT
 import com.intellij.openapi.wm.ToolWindowManager
 import liveplugin.implementation.pluginrunner.kotlin.LivePluginScript
+import javax.swing.Icon
 import javax.swing.JComponent
 
 /**
@@ -19,22 +20,26 @@ import javax.swing.JComponent
 fun LivePluginScript.registerIdeToolWindow(
     toolWindowId: String,
     anchor: ToolWindowAnchor = RIGHT,
+    icon: Icon? = null,
+    canCloseContent: Boolean = false,
     createComponent: (Project) -> JComponent
 ) {
     registerProjectOpenListener(pluginDisposable) { project ->
-        project.registerToolWindow(toolWindowId, createComponent(project), pluginDisposable, anchor)
+        project.registerToolWindow(toolWindowId, createComponent(project), pluginDisposable, anchor, icon, canCloseContent)
     }
 }
 
 fun LivePluginScript.registerProjectToolWindow(
     toolWindowId: String,
     component: JComponent,
-    anchor: ToolWindowAnchor = RIGHT
+    anchor: ToolWindowAnchor = RIGHT,
+    icon: Icon? = null,
+    canCloseContent: Boolean = false
 ): ToolWindow =
     if (project == null) {
         error("Can't register tool window '$toolWindowId' because project is null")
     } else {
-        project!!.registerToolWindow(toolWindowId, component, pluginDisposable, anchor)
+        project!!.registerToolWindow(toolWindowId, component, pluginDisposable, anchor, icon, canCloseContent)
     }
 
 /**
@@ -44,10 +49,12 @@ fun Project.registerToolWindow(
     toolWindowId: String,
     component: JComponent,
     disposable: Disposable,
-    anchor: ToolWindowAnchor = RIGHT
+    anchor: ToolWindowAnchor = RIGHT,
+    icon: Icon? = null,
+    canCloseContent: Boolean = false
 ): ToolWindow = runOnEdtWithWriteLock {
     val toolWindow = ToolWindowManager.getInstance(this)
-        .registerToolWindow(RegisterToolWindowTask(toolWindowId, anchor, component))
+        .registerToolWindow(RegisterToolWindowTask(toolWindowId, anchor, component, icon = icon, canCloseContent = canCloseContent))
     newDisposable(whenDisposed = { toolWindow.remove() }).registerParent(disposable, this)
     toolWindow
 }
