@@ -1,4 +1,4 @@
-// AI content: slop
+// AI content: reviewed
 @file:Suppress("FunctionName", "unused", "LocalVariableName")
 
 package liveplugin.implementation.actions.mcp
@@ -23,12 +23,7 @@ import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.WindowManager
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.*
 import liveplugin.implementation.LivePlugin
 import liveplugin.implementation.Settings
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.runPluginsAndAwait
@@ -237,9 +232,6 @@ class LivePluginToolset : McpToolset {
     @McpDescription("""
         |Runs an IDE action by its registered action id via ActionManager - the same mechanism used by menu items,
         |toolbar buttons, and keyboard shortcuts (e.g. 'SaveAll', 'Undo', 'Redo', 'ActivateProjectToolWindow').
-        |It runs in the context of the focused UI component (e.g. the one clicked with 'mouse_in_ide') or the selected editor,
-        |so for example 'Delete' action applies to what is selected there. The component is included in the result.
-        |The action's own 'update' logic still applies: if it's disabled or not visible in the current context, it's not run.
         |Action groups (e.g. menus) are not supported and will fail.
         |Use 'find_ide_actions' to look up an action id by its display text.
     """)
@@ -316,8 +308,7 @@ class LivePluginToolset : McpToolset {
     @McpDescription("""
         |Takes a screenshot of the IDE window of the current project and saves it as a PNG file.
         |Returns the file path, and also the image itself if this IDE version supports images in MCP results.
-        |It waits until the UI stops changing (up to ~3 seconds) and works even if the IDE is behind other windows. Use it to check how the UI looks, e.g. after running a LivePlugin script,
-        |or to find where to click with 'mouse_in_ide'.
+        |Use it to check how the UI looks, or to find where to click with 'mouse_in_ide'.
     """)
     suspend fun take_ide_screenshot(
         @McpDescription("What to capture: 'frame' for the whole IDE window with its popups, dialogs and separate windows of the project (default), 'editor' for the selected editor, or id of a visible tool window, e.g. 'Project'.")
@@ -326,7 +317,7 @@ class LivePluginToolset : McpToolset {
         scale: Double = 1.0,
         @McpDescription("Draw numbered boxes around clickable elements and list them as text (default: false). Use the numbers as 'mark' in 'mouse_in_ide'.")
         marks: Boolean = false,
-        @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive), e.g. because it's loaded in background. Finds the same text as 'read_ide_ui'.")
+        @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive). Finds the same text as 'read_ide_ui'.")
         wait_for_text: String = "",
     ): McpToolCallResult {
         val project = currentCoroutineContext().projectOrNull ?: mcpFail("No open project to take a screenshot of.")
@@ -371,7 +362,7 @@ class LivePluginToolset : McpToolset {
         max_rows: Int = 100,
         @McpDescription("Maximum number of characters to return (default: 20000).")
         max_chars: Int = 20_000,
-        @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive), e.g. because a window is still opening. It's also found in rows beyond 'max_rows'.")
+        @McpDescription("Wait up to 10 seconds until UI in the 'target' has this text (case-insensitive), e.g. because a window is still opening.")
         wait_for_text: String = "",
     ): String {
         val project = currentCoroutineContext().projectOrNull ?: mcpFail("No open project to read UI of.")
@@ -389,7 +380,6 @@ class LivePluginToolset : McpToolset {
         |Clicks, hovers or scrolls in the IDE window at the position from the last screenshot taken with 'take_ide_screenshot'.
         |Specify either 'mark' (number of an element, more reliable) or 'x' and 'y' (pixels of the screenshot image).
         |The mark of a table row is in the middle of the row, use 'x' and 'y' for a particular column.
-        |It doesn't move the real mouse cursor and works even if the IDE is behind other windows.
         |Returns the element at the position. Take a new screenshot to see the result.
         |Prefer 'run_ide_action' if there is an action which does the same as the click.
     """)
@@ -425,11 +415,8 @@ class LivePluginToolset : McpToolset {
 
     @McpTool
     @McpDescription("""
-        |Types text and/or presses a key in the IDE component that was clicked with 'mouse_in_ide' (or got the focus after that).
+        |Types text and/or presses a key at the caret or in the focused IDE component (that was clicked with 'mouse_in_ide').
         |Specify 'text', 'key' or both. If there are both, the text is typed first, e.g. to fill in a field and press enter.
-        |Use separate calls if typing can open a popup (e.g. code completion), because the popup can get the key.
-        |The text is inserted at the caret. To replace text in a text field, click it with 'count = 3' first.
-        |In editors it works like typing on a keyboard, i.e. the IDE can add indentation, closing brackets and quotes.
         |If there is an open popup with a list (e.g. intentions), it gets the key first. The result says what got the key.
     """)
     suspend fun keyboard_in_ide(
