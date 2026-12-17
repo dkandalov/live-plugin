@@ -25,6 +25,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.WindowManager
 import kotlinx.coroutines.*
 import liveplugin.implementation.LivePlugin
+import liveplugin.implementation.LivePluginPaths.livePluginsPath
 import liveplugin.implementation.Settings
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.runPluginsAndAwait
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.unloadPlugins
@@ -187,6 +188,17 @@ class LivePluginToolset : McpToolset {
 
         return if (lastLines.isEmpty()) "No matching lines in $logFile" else lastLines.joinToString("\n")
     }
+
+    @McpTool
+    @McpDescription("""
+        |Returns instructions and example of how to write, run and check LivePlugin scripts.
+        |Call it before writing or changing a LivePlugin script.
+        |To read a guide or an example, pass its path from the instructions, e.g. 'guides/Actions.md'.
+    """)
+    fun read_live_plugin_skill(
+        @McpDescription("Path of a guide or an example, e.g. 'guides/Actions.md'. Empty for the main instructions.")
+        path: String = "",
+    ): String = readSkillFile(path, skillFiles)
 
     @McpTool
     @McpDescription(
@@ -477,3 +489,5 @@ class LivePluginToolset : McpToolset {
 
 fun isValidDirectory(path: String): Boolean =
     path.isNotBlank() && LocalFileSystem.getInstance().findFileByPath(path)?.isDirectory == true
+
+private val skillFiles by lazy { livePluginSkillFiles(livePluginsPath.value) }
