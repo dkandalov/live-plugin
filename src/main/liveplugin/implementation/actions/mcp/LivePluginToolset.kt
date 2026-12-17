@@ -42,6 +42,8 @@ import kotlin.io.path.exists
 class LivePluginToolset : McpToolset {
     override fun isEnabled(): Boolean = Settings.instance.mcpToolsEnabled
 
+    fun alwaysIncluded(): Boolean = true
+
     @McpTool
     @McpDescription("""
         |Lists ids of LivePlugin scripts available in the 'live-plugins' folder (Settings | Tools | Live Plugins tool window).
