@@ -36,11 +36,8 @@ fun LivePluginScript.registerProjectToolWindow(
     icon: Icon? = null,
     canCloseContent: Boolean = false
 ): ToolWindow =
-    if (project == null) {
-        error("Can't register tool window '$toolWindowId' because project is null")
-    } else {
-        project!!.registerToolWindow(toolWindowId, component, pluginDisposable, anchor, icon, canCloseContent)
-    }
+    project?.registerToolWindow(toolWindowId, component, pluginDisposable, anchor, icon, canCloseContent)
+        ?: error("Can't register tool window '$toolWindowId' because project is null")
 
 /**
  * Registers tool window with [toolWindowId] and content specified by [component] in the project.
