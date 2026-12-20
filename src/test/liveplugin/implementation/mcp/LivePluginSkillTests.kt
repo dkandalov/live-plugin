@@ -45,6 +45,20 @@ class LivePluginSkillTests {
         assertEquals(readSkillFile("examples/popup-menu/plugin.kts", files, intellijSourceCodePath = ""), readSkillFile("./examples/popup-menu/plugin.kts", files, intellijSourceCodePath = ""))
     }
 
+    @Test fun `returns source code of LivePlugin API`() {
+        val text = readSkillFile("liveplugin/toolwindows.kt", files, intellijSourceCodePath = "")
+        assertTrue(text, text.contains("fun LivePluginScript.registerIdeToolWindow("))
+        assertTrue(files.keys.toString(), "liveplugin/implementation/pluginrunner/kotlin/LivePluginScript.kt" in files)
+        assertTrue(files.keys.filter { it.startsWith("liveplugin/") }.all { it.endsWith(".kt") })
+    }
+
+    @Test fun `lists source files of LivePlugin API`() {
+        val text = readSkillFile("", files, intellijSourceCodePath = "")
+        val apiFiles = files.keys.filter { it.startsWith("liveplugin/") }
+        assertTrue(apiFiles.isNotEmpty())
+        apiFiles.forEach { assertTrue(it, text.contains("`$it`")) }
+    }
+
     @Test fun `fails with the list of paths for unknown path`() {
         try {
             readSkillFile("guides/Unknown.md", files, intellijSourceCodePath = "")

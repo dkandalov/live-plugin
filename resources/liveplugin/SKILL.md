@@ -54,6 +54,9 @@ Useful functions in the `liveplugin` package:
 - `runShellCommand(...)`, `runShellScript(...)`
 - `Disposable.whenDisposed {}`, `newDisposable()`
 
+To check what these functions do and which parameters they have, read their source with the `read_live_plugin_skill` MCP tool,
+e.g. `read_live_plugin_skill(path="liveplugin/toolwindows.kt")`. The source files are {{apiFiles}}.
+
 ## Running plugins
 
 If the MCP tools of LivePlugin are on ("Expose LivePlugin Tools via MCP" in the settings of the "Live Plugins" tool window),

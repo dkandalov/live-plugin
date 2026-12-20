@@ -9,19 +9,20 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.isRegularFile
-import kotlin.io.path.name
 import kotlin.io.path.readText
 
 private const val skillResourcePath = "liveplugin"
 private const val guidesFolder = "guides"
 private const val examplesFolder = "examples"
+private const val apiSourcePackage = "liveplugin"
 
 /**
  * Returns files of LivePlugin skill for AI agents by their path relative to SKILL.md:
  *  - SKILL.md, in which placeholders are replaced with the path of live plugins and the list of guides,
  *  - guides from the "guides" folder next to SKILL.md
  *    (if there are no guides, the "Guides" section is removed from SKILL.md),
- *  - Kotlin examples, because guides link to them.
+ *  - Kotlin examples, because guides link to them,
+ *  - source code of LivePlugin Kotlin API from the "liveplugin" package (it's bundled in the plugin jar for navigation in the IDE).
  */
 fun livePluginSkillFiles(livePluginsPath: String): Map<String, String> {
     val guides = readResourceFolder("$skillResourcePath/$guidesFolder")
@@ -33,8 +34,14 @@ fun livePluginSkillFiles(livePluginsPath: String): Map<String, String> {
         val title = text.lineSequence().first().removePrefix("#").trim()
         "- [$title]($guidesFolder/$fileName)"
     }
+    val apiFiles = readResourceFolder(apiSourcePackage, recursive = true)
+        .filterKeys { it.endsWith(".kt") }
+        .toSortedMap()
+        .mapKeys { (filePath, _) -> "$apiSourcePackage/$filePath" }
+
     val skillText = readResource("$skillResourcePath/SKILL.md")
         .replace("{{livePluginsPath}}", livePluginsPath)
+        .replace("{{apiFiles}}", apiFiles.keys.joinToString(", ") { "`$it`" })
         .let { if (guides.isEmpty()) it.substringBefore("\n## Guides\n") + "\n" else it.replace("{{guides}}", guideList) }
 
     val examples = KotlinExamples.all.flatMap { example ->
@@ -44,7 +51,8 @@ fun livePluginSkillFiles(livePluginsPath: String): Map<String, String> {
     }
     return linkedMapOf("SKILL.md" to skillText) +
         guides.mapKeys { (fileName, _) -> "$guidesFolder/$fileName" } +
-        examples
+        examples +
+        apiFiles
 }
 
 /**
@@ -85,24 +93,26 @@ private fun readResource(path: String): String =
         ?: error("Couldn't find resource '$path'")
 
 /**
- * Returns text of files in the resource folder (not recursively) by file name.
- * Works with resources in a jar and in a folder (e.g. in tests).
+ * Returns text of files in the resource folder by path relative to the folder.
+ * Files from all classpath entries with the folder are included, e.g. from a jar or from several output folders in tests.
  */
-private fun readResourceFolder(path: String): Map<String, String> {
-    val uri = KotlinExamples::class.java.classLoader.getResource(path)?.toURI() ?: return emptyMap()
-    return if (uri.scheme == "jar") {
-        val fileSystem = try {
-            FileSystems.getFileSystem(uri)
-        } catch (_: FileSystemNotFoundException) {
-            FileSystems.newFileSystem(uri, emptyMap<String, Any>())
+private fun readResourceFolder(path: String, recursive: Boolean = false): Map<String, String> =
+    KotlinExamples::class.java.classLoader.getResources(path).toList().fold(emptyMap()) { result, url ->
+        val uri = url.toURI()
+        val folder = if (uri.scheme == "jar") {
+            val fileSystem = try {
+                FileSystems.getFileSystem(uri)
+            } catch (_: FileSystemNotFoundException) {
+                FileSystems.newFileSystem(uri, emptyMap<String, Any>())
+            }
+            fileSystem.getPath("/$path")
+        } else {
+            Path.of(uri)
         }
-        readFolder(fileSystem.getPath("/$path"))
-    } else {
-        readFolder(Path.of(uri))
+        result + readFolder(folder, recursive)
     }
-}
 
-private fun readFolder(folder: Path): Map<String, String> =
-    Files.list(folder).use { paths ->
-        paths.filter { it.isRegularFile() }.toList().associate { it.name to it.readText() }
+private fun readFolder(folder: Path, recursive: Boolean): Map<String, String> =
+    (if (recursive) Files.walk(folder) else Files.list(folder)).use { paths ->
+        paths.filter { it.isRegularFile() }.toList().associate { folder.relativize(it).joinToString("/") to it.readText() }
     }
