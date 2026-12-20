@@ -197,51 +197,12 @@ class LivePluginToolset : McpToolset {
         |Returns instructions and example of how to write, run and check LivePlugin scripts.
         |Call it before writing or changing a LivePlugin script.
         |To read a guide or an example, pass its path from the instructions, e.g. 'guides/Actions.md'.
+        |Check IntelliJ source code to look up IntelliJ APIs as described in the instructions.
     """)
     fun read_live_plugin_skill(
         @McpDescription("Path of a guide or an example, e.g. 'guides/Actions.md'. Empty for the main instructions.")
         path: String = "",
-    ): String = readSkillFile(path, skillFiles)
-
-    @McpTool
-    @McpDescription(
-        """
-        |Describes where to find a local checkout of the IntelliJ Platform source code and how to use it
-        |to look up APIs (extension points, interfaces, default implementations, etc.) when writing LivePlugin scripts
-        |or other plugin code. Call this tool first before guessing API signatures.
-        |If no checkout is configured yet, returns instructions for cloning one and setting its path.
-    """
-    )
-    fun get_intellij_source_code_path(): String {
-        val path = Settings.instance.intellijSourceCodePath
-
-        return if (isValidDirectory(Settings.instance.intellijSourceCodePath))
-            """
-                |IntelliJ Platform source code is available at: $path
-                |This path points to a local git clone of https://github.com/JetBrains/intellij-community, so standard file search
-                |and grep tools work directly against it.
-                |
-                |Use it to look up exact API signatures, extension point declarations (plugin.xml files), default implementations,
-                |and Javadoc/KDoc comments instead of guessing them. For example:
-                |- Search for an extension point by its qualified name (e.g. 'com.intellij.someExtensionPoint') across '*.xml' files
-                |  to find where it's declared and what interface/class it expects.
-                |- Search for a class or interface name to find its source file, see its full API, and read usage examples
-                |  in other plugins within the same checkout.
-                |- Search for a string like a notification group id or action id to see how existing plugins use a particular API.
-            """.trimMargin()
-        else
-            """
-                |No local checkout of IntelliJ Platform (intellij-community) source code is configured.
-                |
-                |To set it up:
-                |1. Ask the user where they want to clone the repository to (e.g. a path next to their other projects).
-                |2. Clone it there (a shallow clone is enough for source lookups):
-                |   git clone --depth 1 https://github.com/JetBrains/intellij-community.git <chosen-path>
-                |3. In the IDE, open the 'Live Plugins' tool window, click the toolbar's Settings dropdown,
-                |   and select 'Set IntelliJ Source Code Path for MCP…', then point it at the cloned directory.
-                |4. Call this tool again to get usage instructions.
-            """.trimMargin()
-    }
+    ): String = readSkillFile(path, skillFiles, Settings.instance.intellijSourceCodePath)
 
     @McpTool
     @McpDescription("""

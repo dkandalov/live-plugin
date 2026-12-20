@@ -3,6 +3,7 @@ package liveplugin.implementation.actions.mcp
 
 import com.intellij.mcpserver.mcpFail
 import liveplugin.implementation.KotlinExamples
+import java.io.File
 import java.nio.file.FileSystemNotFoundException
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -46,13 +47,33 @@ fun livePluginSkillFiles(livePluginsPath: String): Map<String, String> {
         examples
 }
 
-internal fun readSkillFile(path: String, files: Map<String, String>): String {
+/**
+ * Returns file of LivePlugin skill by path.
+ * The placeholder for IntelliJ source code is replaced on each read because the path can be changed in the settings at any time.
+ */
+internal fun readSkillFile(path: String, files: Map<String, String>, intellijSourceCodePath: String = ""): String {
     val normalisedPath = path.trim().removePrefix("./").removePrefix("/")
-    if (normalisedPath.isEmpty()) return files.getValue("SKILL.md").withoutFrontMatter()
-    return files[normalisedPath]
-        ?: files["$guidesFolder/$normalisedPath"]
-        ?: files["$guidesFolder/$normalisedPath.md"]
-        ?: mcpFail("No LivePlugin skill file at '$path'. Available paths:\n" + files.keys.joinToString("\n"))
+    val text =
+        if (normalisedPath.isEmpty()) files.getValue("SKILL.md").withoutFrontMatter()
+        else files[normalisedPath]
+            ?: files["$guidesFolder/$normalisedPath"]
+            ?: files["$guidesFolder/$normalisedPath.md"]
+            ?: mcpFail("No LivePlugin skill file at '$path'. Available paths:\n" + files.keys.joinToString("\n"))
+    return text.replace("{{intellijSourceCode}}", intellijSourceCodeText(intellijSourceCodePath))
+}
+
+private fun intellijSourceCodeText(path: String): String {
+    val sourceCodeAction = "'IntelliJ Source Code Path for MCP…' in the settings of the 'Live Plugins' tool window"
+    return when {
+        path.isNotBlank() && File(path).isDirectory ->
+            "The source is in `$path` (a clone of https://github.com/JetBrains/intellij-community), so search it with grep or find, " +
+                "e.g. for an interface name or an extension point in `plugin.xml` files."
+        else ->
+            (if (path.isBlank()) "" else "The source code path `$path` set with $sourceCodeAction doesn't exist. ") +
+                "The source is on GitHub (https://github.com/JetBrains/intellij-community). " +
+                "To search it locally, ask the user whether to clone it, e.g. `git clone --depth 1 https://github.com/JetBrains/intellij-community.git <path>`, " +
+                "and to set its path with $sourceCodeAction."
+    }
 }
 
 private fun String.withoutFrontMatter(): String =

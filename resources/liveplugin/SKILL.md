@@ -63,7 +63,6 @@ use them through the MCP server of the IDE:
 - `list_ide_errors`, `read_ide_log`, `list_notifications` to see what went wrong
 - `take_ide_screenshot`, `read_ide_ui`, `mouse_in_ide`, `keyboard_in_ide` to see and use the IDE
 - `find_ide_actions`, `run_ide_action`
-- `get_intellij_source_code_path` to find the IntelliJ source code, if the user has set it in the settings
 
 The tools may be available only through `execute_tool`, e.g. `execute_tool(command="run_live_plugin --plugin_id {{livePluginsPath}}/my-plugin")`.
 Plugin ids are full paths of plugin folders as listed by `list_live_plugins`.
@@ -74,7 +73,7 @@ in the "Live Plugins" tool window.
 ## How to work
 
 - Check the API in IntelliJ source code instead of remembering it. APIs change between IDE versions.
-  The source is on GitHub (https://github.com/JetBrains/intellij-community) or in the folder from `get_intellij_source_code_path`.
+  {{intellijSourceCode}}
 - After running a plugin, check `list_ide_errors` and `read_ide_log`. Compile errors are also shown there.
 - Check the result in the IDE, e.g. with `take_ide_screenshot`, and not only that there are no errors.
 - Register everything with `pluginDisposable`, so that the plugin can be run many times.

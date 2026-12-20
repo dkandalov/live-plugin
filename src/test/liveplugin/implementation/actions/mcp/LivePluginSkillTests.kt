@@ -14,6 +14,23 @@ class LivePluginSkillTests {
         assertFalse(text.contains("{{"))
     }
 
+    @Test fun `says where IntelliJ source code is if its path is set`() {
+        val path = System.getProperty("java.io.tmpdir")
+        val text = readSkillFile("", files, intellijSourceCodePath = path)
+        assertTrue(text, text.contains("The source is in `$path`"))
+        assertFalse(text.contains("git clone"))
+    }
+
+    @Test fun `suggests cloning IntelliJ source code if its path is not set or doesn't exist`() {
+        val text = readSkillFile("", files, intellijSourceCodePath = "")
+        assertTrue(text, text.contains("The source is on GitHub") && text.contains("git clone"))
+        assertFalse(text.contains("doesn't exist"))
+
+        val wrongPathText = readSkillFile("", files, intellijSourceCodePath = "/no/such/folder")
+        assertTrue(wrongPathText, wrongPathText.contains("`/no/such/folder`") && wrongPathText.contains("doesn't exist"))
+        assertTrue(wrongPathText.contains("git clone"))
+    }
+
     @Test fun `lists guides if there are any`() {
         val text = readSkillFile("", files)
         val guides = files.keys.filter { it.startsWith("guides/") }
