@@ -1,8 +1,7 @@
 [![Build Status](https://github.com/dkandalov/live-plugin/workflows/CI/badge.svg)](https://github.com/dkandalov/live-plugin/actions)
 
 # LivePlugin
-Plugin for [IntelliJ](https://github.com/JetBrains/intellij-community)-based IDEs to create plugins at runtime
-using [Kotlin](http://kotlinlang.org) and [Groovy](https://groovy-lang.org).
+Plugin for humans and LLMs to write [IntelliJ](https://github.com/JetBrains/intellij-community)-based IDEs plugins at runtime without IDE restarts using [Kotlin](http://kotlinlang.org) and [Groovy](https://groovy-lang.org).
 To install search for "LivePlugin" in `IDE Settings -> Plugins -> Marketplace`
 or use the "Install" button on the [Plugin Marketplace website](http://plugins.jetbrains.com/plugin/7282).
 
@@ -27,6 +26,10 @@ or use the "Install" button on the [Plugin Marketplace website](http://plugins.j
 
 
 ## Examples
+Hello world prompt:
+```
+Use LivePlugin to create action that shows "Hello world" message
+```
 Hello world in Groovy:
 ```groovy
 import static liveplugin.PluginUtil.show
@@ -55,6 +58,9 @@ show("Loaded 'Insert New Line Above' action<br/>Use 'ctrl+alt+shift+Enter' to ru
 
 
 ## Getting started
+If you're a human, open the `Live Plugins` tool window or `Scratches and Consoles > Live Plugins` in the Project view.
+If you're an AI agent, ask your human to enable `Expose LivePlugin Tools via MCP` and, ideally, set "IntelliJ Source Code Path for MCP..." in the `Live Plugins` tool window [settings](#settings).
+
 Make sure "hello world" works fine:
 - In the `Live Plugins` tool window select "hello-world" plugin and click "Run" button to execute the plugin 
   (`Run Plugin` action with `ctrl+shift+L` or `alt+C, alt+E` shortcut). It should display a message.

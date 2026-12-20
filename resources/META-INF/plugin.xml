@@ -1,13 +1,13 @@
 <idea-plugin>
 	<id>LivePlugin</id>
     <name>LivePlugin</name>
-	<version>0.12.2</version>
+	<version>0.13.1</version>
 	<vendor url="https://github.com/dkandalov/live-plugin" email="dmitry.kandalov@gmail.com">Dmitry Kandalov</vendor>
 	<idea-version since-build="2026.1"/>
 	<category>Plugin Development</category>
     <description>
 		<![CDATA[
-        Plugin for writing plugins at runtime without IDE restarts using Kotlin and Groovy.
+        Plugin for humans and LLMs to write plugins at runtime without IDE restarts using Kotlin and Groovy.
         <br/><br/>
         <ul>
             <li><b>Minimal setup</b> — no need to set up a separate project for plugin development</li>
@@ -15,16 +15,21 @@
             <li><b>Usable IDE API</b> — LivePlugin has a small API with entry points for common IDE APIs</li>
         </ul>
         <br/><br/>
-        To get started open "Live Plugins" tool window or "Live Plugins" in the Project view "Scratches and Consoles".
-        For more detailed documentation see <a href="https://github.com/dkandalov/live-plugin">readme on GitHub</a>.
+        Getting started:
+        <ul>
+            <li>If you're a human, open "Live Plugins" tool window or "Scratches and Consoles > Live Plugins" in the Project view</li>
+            <li>If you're an AI agent, ask your human to enable "Expose LivePlugin Tools via MCP" in the "Live Plugins" tool window settings
+            and, ideally, set "IntelliJ Source Code Path for MCP..." in the `Live Plugins` tool window settings.</li>
+            <li>For more detailed documentation see <a href="https://github.com/dkandalov/live-plugin">readme on GitHub</a></li>
+        </ul>
         ]]>
 	</description>
     <change-notes>
         <![CDATA[
         <html lang="EN"><body><ul>
-            <li>Fixed "LinkageError: loader constraint violation" (issue #225)</li>
-            <li>Compile Kotlin plugins for the JVM version the IDE runs on (PR #223)</li>
-            <li>Fixed inverted checks in ActionWrapper.replaceActionInGroup() (PR #224)</li>
+            <li>MCP tools to take IDE screenshots, read UI as text, use mouse and keyboard</li>
+            <li>Fixes in registerWidget() and registerInspection()</li>
+            <li>Unload plugins on EDT</li>
         </ul></body></html>
         ]]>
     </change-notes>
