@@ -1,5 +1,5 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
 import com.intellij.mcpserver.mcpFail
 import liveplugin.implementation.KotlinExamples

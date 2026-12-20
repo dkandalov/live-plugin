@@ -1,6 +1,8 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
+import liveplugin.implementation.mcp.joinWithLimit
+import liveplugin.implementation.mcp.uiTextOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import javax.swing.DefaultListCellRenderer

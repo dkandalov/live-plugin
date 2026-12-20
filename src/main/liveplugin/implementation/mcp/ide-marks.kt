@@ -1,5 +1,5 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
 import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.openapi.editor.impl.EditorComponentImpl

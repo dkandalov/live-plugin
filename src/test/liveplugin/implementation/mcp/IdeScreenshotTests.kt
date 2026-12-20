@@ -1,8 +1,13 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
 import com.intellij.mcpserver.McpExpectedError
 import kotlinx.coroutines.runBlocking
+import liveplugin.implementation.mcp.isSimilarTo
+import liveplugin.implementation.mcp.paint
+import liveplugin.implementation.mcp.paintComponent
+import liveplugin.implementation.mcp.smallerOnTop
+import liveplugin.implementation.mcp.waitUntilStable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -30,11 +35,13 @@ class IdeScreenshotTests {
     }
 
     @Test fun `paint components at their relative positions, the last one on top`() {
-        val image = paint(listOf(
-            panel(Color.RED, 100, 50) to Rectangle(200, 100, 100, 50),
-            panel(Color.GREEN, 20, 10) to Rectangle(210, 110, 20, 10),
-            panel(Color.BLUE, 20, 10) to Rectangle(190, 90, 20, 10), // Sticks out of the first component
-        ), scale = 1.0)
+        val image = paint(
+            listOf(
+                panel(Color.RED, 100, 50) to Rectangle(200, 100, 100, 50),
+                panel(Color.GREEN, 20, 10) to Rectangle(210, 110, 20, 10),
+                panel(Color.BLUE, 20, 10) to Rectangle(190, 90, 20, 10), // Sticks out of the first component
+            ), scale = 1.0
+        )
 
         assertEquals(110, image.width)
         assertEquals(60, image.height)

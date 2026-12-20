@@ -1,6 +1,8 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
+import liveplugin.implementation.mcp.livePluginSkillFiles
+import liveplugin.implementation.mcp.readSkillFile
 import org.junit.Assert.*
 import org.junit.Test
 

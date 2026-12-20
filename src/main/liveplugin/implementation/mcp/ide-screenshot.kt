@@ -1,5 +1,5 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
 import com.intellij.ide.DataManager
 import com.intellij.mcpserver.McpToolCallResult

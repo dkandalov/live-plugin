@@ -1,7 +1,7 @@
 // AI content: reviewed
 @file:Suppress("FunctionName", "unused", "LocalVariableName")
 
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
 import com.intellij.diagnostic.MessagePool
 import com.intellij.ide.DataManager

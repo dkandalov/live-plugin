@@ -10,7 +10,7 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import liveplugin.implementation.Settings
-import liveplugin.implementation.actions.mcp.isValidDirectory
+import liveplugin.implementation.mcp.isValidDirectory
 
 class SetIntellijSourceCodePathAction : AnAction(), DumbAware {
     override fun actionPerformed(event: AnActionEvent) {

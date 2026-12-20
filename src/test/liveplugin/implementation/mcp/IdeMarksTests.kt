@@ -1,6 +1,12 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
+import liveplugin.implementation.mcp.ScreenshotMapping
+import liveplugin.implementation.mcp.UiMark
+import liveplugin.implementation.mcp.deepestComponentAt
+import liveplugin.implementation.mcp.drawMarks
+import liveplugin.implementation.mcp.visibleRowsOf
+import liveplugin.implementation.mcp.withoutNestedDuplicates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

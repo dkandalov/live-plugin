@@ -1,6 +1,11 @@
 // AI content: slop
-package liveplugin.implementation.actions.mcp
+package liveplugin.implementation.mcp
 
+import liveplugin.implementation.mcp.componentFocusedByClick
+import liveplugin.implementation.mcp.describeListPopup
+import liveplugin.implementation.mcp.nextFocusedComponent
+import liveplugin.implementation.mcp.scrollByLines
+import liveplugin.implementation.mcp.withEnabledEnterAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
