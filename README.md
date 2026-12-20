@@ -92,7 +92,7 @@ Take a look at settings in the `Live Plugins` tool window:
   The tools include `list_live_plugins`, `run_live_plugin`, `read_ide_log`, `take_ide_screenshot`, `read_ide_ui`, `mouse_in_ide`, `keyboard_in_ide`, etc. 
   See [LivePluginToolset](https://github.com/dkandalov/live-plugin/blob/master/src/main/liveplugin/implementation/actions/mcp/LivePluginToolset.kt) for details.
 - `IntelliJ Source Code Path for MCP…` — path to directory with [intellij-community](https://github.com/JetBrains/intellij-community) source code
-  (exposed via `get_intellij_source_code_path` MCP tool), so that agents instead of "remembering" could look up the actual API.
+  (included in the `read_live_plugin_skill` MCP tool instructions), so that agents instead of "remembering" could look up the actual API.
 
 
 ## Learn more about IntelliJ API

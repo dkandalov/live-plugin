@@ -51,7 +51,7 @@ fun livePluginSkillFiles(livePluginsPath: String): Map<String, String> {
  * Returns file of LivePlugin skill by path.
  * The placeholder for IntelliJ source code is replaced on each read because the path can be changed in the settings at any time.
  */
-internal fun readSkillFile(path: String, files: Map<String, String>, intellijSourceCodePath: String = ""): String {
+internal fun readSkillFile(path: String, files: Map<String, String>, intellijSourceCodePath: String): String {
     val normalisedPath = path.trim().removePrefix("./").removePrefix("/")
     val text =
         if (normalisedPath.isEmpty()) files.getValue("SKILL.md").withoutFrontMatter()
