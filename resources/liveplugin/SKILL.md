@@ -65,7 +65,8 @@ use them through the MCP server of the IDE:
 - `find_ide_actions`, `run_ide_action`
 - `get_intellij_source_code_path` to find the IntelliJ source code, if the user has set it in the settings
 
-The tools may be available only through `execute_tool`, e.g. `execute_tool(command="run_live_plugin --plugin_id my-plugin")`.
+The tools may be available only through `execute_tool`, e.g. `execute_tool(command="run_live_plugin --plugin_id {{livePluginsPath}}/my-plugin")`.
+Plugin ids are full paths of plugin folders as listed by `list_live_plugins`.
 
 If there are no MCP tools, ask the user to run the plugin with the "Run Plugin" action (`ctrl/cmd+shift+L` or `alt+C, alt+E`)
 in the "Live Plugins" tool window.

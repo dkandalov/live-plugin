@@ -42,7 +42,7 @@ class LivePluginProjectListener : ProjectManagerListener {
     }
 }
 
-private fun findLivePluginsIn(project: Project) =
+fun findLivePluginsIn(project: Project): List<LivePlugin> =
     project.modules
         .flatMap { it.rootManager.contentRoots.toList() }
         .filter { it.isDirectory }

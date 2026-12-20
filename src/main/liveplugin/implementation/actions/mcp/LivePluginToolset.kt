@@ -5,6 +5,7 @@ package liveplugin.implementation.actions.mcp
 
 import com.intellij.diagnostic.MessagePool
 import com.intellij.ide.DataManager
+import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.idea.LoggerFactory
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolset
@@ -27,6 +28,8 @@ import kotlinx.coroutines.*
 import liveplugin.implementation.LivePlugin
 import liveplugin.implementation.LivePluginPaths.livePluginsPath
 import liveplugin.implementation.Settings
+import liveplugin.implementation.common.toFilePath
+import liveplugin.implementation.findLivePluginsIn
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.runPluginsAndAwait
 import liveplugin.implementation.pluginrunner.PluginRunner.Companion.unloadPlugins
 import liveplugin.implementation.pluginrunner.RunningError
@@ -46,12 +49,14 @@ class LivePluginToolset : McpToolset {
 
     @McpTool
     @McpDescription("""
-        |Lists ids of LivePlugin scripts available in the 'live-plugins' folder (Settings | Tools | Live Plugins tool window).
-        |Each id is the plugin's folder name. Use these ids with 'run_live_plugin' or 'unload_live_plugin'.
+        |Lists ids (full paths) of global live plugins in 'live-plugins' folder (Settings | Tools | Live Plugins tool window)
+        |and project specific plugins in '.live-plugins' folder of the current project.
+        |Use these ids with 'run_live_plugin' or 'unload_live_plugin'.
     """)
-    fun list_live_plugins(): String {
-        val ids = LivePlugin.livePluginsById().keys.sorted()
-        return if (ids.isEmpty()) "No LivePlugin scripts found" else ids.joinToString("\n")
+    suspend fun list_live_plugins(): String {
+        return availableLivePlugins().map { it.path.value }
+            .sorted().joinToString("\n")
+            .ifEmpty { "No LivePlugin scripts found" }
     }
 
     @McpTool
@@ -61,40 +66,36 @@ class LivePluginToolset : McpToolset {
         |Use 'list_live_plugins' to find out available plugin ids.
     """)
     suspend fun run_live_plugin(
-        @McpDescription("Id (folder name) of the LivePlugin script to run.")
+        @McpDescription("Id of the LivePlugin script to run.")
         plugin_id: String,
     ): String {
-        val pluginsById = LivePlugin.livePluginsById()
-        val livePlugin = pluginsById[plugin_id] ?: mcpFail("No LivePlugin found with id '$plugin_id'. Known ids: ${pluginsById.keys.sorted()}")
-        val livePlugins = listOf(livePlugin)
+        val livePlugin = LivePlugin(plugin_id.toFilePath())
+        val project = currentCoroutineContext().projectOrNull
+        if (project != null && livePlugin in findLivePluginsIn(project) && !TrustedProjects.isProjectTrusted(project)) {
+            mcpFail("Can't run project specific plugin '${livePlugin.path}' because the project is not trusted.")
+        }
+        if (livePlugin !in availableLivePlugins()) mcpFail("No LivePlugin found with id '$plugin_id'. Use 'list_live_plugins' to see available plugin ids.")
 
         val event = syntheticActionEvent()
-        val errorById = withContext(Dispatchers.IO) { runPluginsAndAwait(livePlugins, event) }
+        val error = withContext(Dispatchers.IO) { runPluginsAndAwait(listOf(livePlugin), event) }.values.firstOrNull()
 
-        return if (errorById.isEmpty()) {
-            "Successfully ran: ${livePlugins.joinToString(", ") { it.id }}"
-        } else buildString {
-            val succeeded = livePlugins.map { it.id } - errorById.keys
-            if (succeeded.isNotEmpty()) appendLine("Successfully ran: ${succeeded.joinToString(", ")}")
-            errorById.forEach { (id, error) ->
-                val message = when (error) {
-                    is SetupError -> error.message
-                    is RunningError -> error.throwable.message ?: error.throwable.toString()
-                }
-                appendLine("Failed to run '$id': $message")
-            }
-        }.trim()
+        return when (error) {
+            null -> "Successfully ran: ${livePlugin.path}"
+            is SetupError -> "Failed to run '${livePlugin.path}': ${error.message}"
+            is RunningError -> "Failed to run '${livePlugin.path}': ${error.throwable.message ?: error.throwable.toString()}"
+        }
     }
 
     @McpTool
     @McpDescription("Unloads a currently running LivePlugin script, disposing its resources without restarting the IDE.")
-    fun unload_live_plugin(
-        @McpDescription("Id (folder name) of the LivePlugin script to unload.")
+    suspend fun unload_live_plugin(
+        @McpDescription("Id of the LivePlugin script to unload.")
         plugin_id: String,
     ): String {
-        val livePlugin = LivePlugin.livePluginsById()[plugin_id] ?: mcpFail("No LivePlugin found with id '$plugin_id'.")
+        val livePlugin = LivePlugin(plugin_id.toFilePath())
+        if (livePlugin !in availableLivePlugins()) mcpFail("No LivePlugin found with id '$plugin_id'. Use 'list_live_plugins' to see available plugin ids.")
         unloadPlugins(listOf(livePlugin))
-        return "Unloaded '$plugin_id'"
+        return "Unloaded '${livePlugin.path}'"
     }
 
     @McpTool
@@ -456,6 +457,11 @@ class LivePluginToolset : McpToolset {
             results += "Pressed '$key' in ${withIdeInput { receiver() }}"
         }
         return results.joinToString("\n")
+    }
+
+    private suspend fun availableLivePlugins(): List<LivePlugin> {
+        val project = currentCoroutineContext().projectOrNull ?: return emptyList()
+        return LivePlugin.livePluginsById().values + findLivePluginsIn(project)
     }
 
     private suspend fun <T> withIdeInput(f: (IdeInput) -> T): T = onEdtWithFrame { frame -> f(IdeInput.of(frame)) }
